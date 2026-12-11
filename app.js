@@ -130,6 +130,20 @@ function grade(id,g){const t=today();let r=Object.assign({ef:2.5,iv:0,rep:0,lap:
 function addError(type,ref,extra){const id=type+':'+ref;const e=Object.assign({type,ref,n:0,d:today()},get('errors',id)||{},extra||{});e.n=(e.n||0)+1;e.res=0;e.d=today();save('errors',id,e)}
 function resolveError(id){const e=get('errors',id);if(e){e.res=1;save('errors',id,e)}}
 
+/* ================= Installation ================= */
+let instEvt=null;
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEvt=e;if(route()==='accueil'||route()==='reglages')softRender()});
+addEventListener('appinstalled',()=>{instEvt=null;toast('Appli installée');render()});
+try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
+function installBox(force){if(isStandalone())return force?'<p class="small">L\'appli est installée sur cet appareil.</p>':'';
+ let hid=false;try{hid=localStorage.getItem('crpe27-noinst')==='1'}catch(e){}if(hid&&!force)return '';
+ const body=instEvt?`<p class="small">Ajoutez l'appli à votre écran d'accueil : elle s'ouvre comme une vraie appli et marche sans réseau.</p><button class="p" data-act="install">Installer l'appli</button>`
+  :isIOS()?`<p class="small">Sur iPhone : touchez le bouton <b>Partager</b> de Safari (carré avec une flèche), puis <b>« Sur l'écran d'accueil »</b>. Installez-la avant de commencer : l'appli installée ne voit pas les données saisies dans Safari, sauf avec la synchronisation.</p>`
+  :`<p class="small">Chrome ou Edge sur PC : icône d'installation à droite de la barre d'adresse. Android : menu ⋮ puis « Installer l'application » ou « Ajouter à l'écran d'accueil ».</p>`;
+ return `<section class="box" style="margin-bottom:20px;border-color:var(--acc)"><h2>Installer l'appli</h2>${body}${force?'':'<button class="s g" style="margin-top:8px" data-act="noinst">Ne plus afficher</button>'}</section>`}
+
 /* ================= Navigation ================= */
 const NAV=[['accueil','Aujourd\'hui'],['planning','Planning'],['fiches','Fiches'],['cartes','Cartes'],['quiz','Quiz'],['sujets','Sujets blancs'],['suivi','Suivi'],['arts','Module arts'],['erreurs','Carnet d\'erreurs'],['journal','Journal'],['biblio','Bibliographie'],['focus','Concentration'],['reglages','Réglages']];
 const BOT=[['accueil','Aujourd\'hui'],['cartes','Cartes'],['quiz','Quiz'],['fiches','Fiches'],['plus','Plus']];
@@ -150,11 +164,11 @@ V.accueil=()=>{
  const [rh,rm]=s.rappel.split(':').map(Number);const now=new Date();const late=now.getHours()*60+now.getMinutes()>=rh*60+rm;
  const left=bl.filter((b,i)=>!get('sessions','pb-'+t+'-'+i)).length;
  return `${late&&(due.length+fresh.length>0||left>0)?`<div class="alert">Rappel de ${esc(s.rappel)} : ${due.length+fresh.length} cartes et ${left} séance(s) restent pour aujourd'hui.</div>`:''}
- <div class="hero"><div><div class="big">J-${Math.max(0,j)}</div><p>avant l'écrit du ${fdate(EXAM)} 2027</p></div>
+ ${installBox(false)}<div class="hero"><div><div class="big">J-${Math.max(0,j)}</div><p>avant l'écrit du ${fdate(EXAM)} 2027</p></div>
  <div><h1>${esc(phase)}</h1><p>Voie ${s.voie==='B5'?'bac+5':'bac+3'} · ${s.voie==='B5'?'application : '+esc(MODS[s.opt]):'domaines : '+s.doms.map(d=>esc(MODS[d])).join(', ')}</p><p>Cette semaine : <b>${hm(wmin)}</b> de révision enregistrées</p></div></div>
  <div class="two"><section class="box"><h2>À faire aujourd'hui</h2>
  <div class="task"><div style="flex:1"><b>Cartes</b> · ${due.length} à revoir, ${fresh.length} nouvelles</div><button class="a" data-act="cards" ${due.length+fresh.length?'':'disabled'}>Réviser</button></div>
- ${bl.length?bl.map((b,i)=>{const id='pb-'+t+'-'+i,dn=!!get('sessions',id);return `<div class="task ${dn?'done':''}"><input type="checkbox" aria-label="Séance faite" data-on="blk" data-i="${i}" ${dn?'checked':''}><div style="flex:1" class="tt"><span class="dot" style="background:${MCOL[blockMod(b)]||'var(--c-autre)'}"></span>${esc(blockLabel(b))} <span class="mute small">· ${hm(b.min)}</span></div>${b.k==='exam'?`<button class="s" data-act="goexam" data-m="${b.m}">Lancer</button>`:b.n?`<button class="s g" data-act="open" data-h="fiche-${b.n}">Fiche</button>`:''}</div>`}).join(''):'<p class="mute">Pas de séance prévue aujourd\'hui (jour de repos ou planning vide).</p>'}
+ ${bl.length?bl.map((b,i)=>{const id='pb-'+t+'-'+i,dn=!!get('sessions',id);return `<div class="task ${dn?'done':''}"><input type="checkbox" aria-label="Séance faite" data-on="blk" data-i="${i}" ${dn?'checked':''}><div style="flex:1" class="tt"><span class="dot" style="background:${MCOL[blockMod(b)]||'var(--c-autre)'}"></span><b>${hm(b.min)}</b> · <span class="clamp" style="display:inline">${esc(blockLabel(b))}</span></div>${b.k==='exam'?`<button class="s" data-act="goexam" data-m="${b.m}">Lancer</button>`:b.n?`<button class="s g" data-act="open" data-h="fiche-${b.n}">Fiche</button>`:''}</div>`}).join(''):'<p class="mute">Pas de séance prévue aujourd\'hui (jour de repos ou planning vide).</p>'}
  ${errs?`<div class="task"><div style="flex:1"><b>Carnet d'erreurs</b> · ${errs} à revoir</div><button class="s" data-act="open" data-h="erreurs">Ouvrir</button></div>`:''}
  </section><section class="box"><h2>Maîtrise des épreuves écrites</h2>${ecritMods().map(m=>{const v=Math.round(modScore(m)*100);return `<p style="margin:12px 0 4px"><b>${esc(MODS[m])}</b> <span class="mute small">${v} %</span></p><div class="bar"><i style="width:${v}%"></i></div>`}).join('')}
  <p class="small mute" style="margin-top:14px">Calcul : statut des fiches, réussite aux quiz et intervalles des cartes.</p>
@@ -168,14 +182,14 @@ V.planning=()=>{
  const tot=days.reduce((a,d)=>a+plan[d].reduce((x,b)=>x+b.min,0),0);const per={};days.forEach(d=>plan[d].forEach(b=>{const m=b.k==='rev'?'rev':blockMod(b);per[m]=(per[m]||0)+b.min}));
  const next=days.slice(0,7);
  return `<h1>Planning de révision</h1><p class="mute">Calé sur l'écrit du 30 mars 2027 : ${hm(tot)} planifiées d'ici là. Les séances non faites sont redistribuées automatiquement sur les jours suivants, en donnant plus de temps aux matières les moins maîtrisées.</p>
- <div class="two"><section class="box"><h2>7 prochains jours</h2>${next.map(d=>`<p style="margin:12px 0 4px"><b>${fdate(d)}</b></p>${plan[d].length?plan[d].map(b=>`<div class="small"><span class="dot" style="background:${MCOL[blockMod(b)]||'var(--c-autre)'}"></span>${esc(blockLabel(b))} · ${hm(b.min)}</div>`).join(''):'<div class="small mute">Repos</div>'}`).join('')}
+ <div class="two"><section class="box"><h2>7 prochains jours</h2>${next.map(d=>`<p style="margin:12px 0 4px"><b>${fdate(d)}</b></p>${plan[d].length?plan[d].map(b=>`<div class="small clamp"><span class="dot" style="background:${MCOL[blockMod(b)]||'var(--c-autre)'}"></span><b>${hm(b.min)}</b> · ${esc(blockLabel(b))}</div>`).join(''):'<div class="small mute">Repos</div>'}`).join('')}
  <div class="row" style="margin-top:14px"><button class="g" data-act="replan">Replanifier aujourd'hui aussi</button></div></section>
  <section class="box"><h2>Répartition</h2>${Object.entries(per).map(([m,v])=>`<p style="margin:10px 0 4px">${esc(MODS[m]||'Révision légère')} <span class="mute small">${hm(v)}</span></p><div class="bar"><i style="width:${Math.round(v/tot*100)}%;background:${MCOL[m]||'var(--c-autre)'}"></i></div>`).join('')}
  <h3 style="margin-top:20px">Mes disponibilités</h3><div class="row"><div style="flex:1"><label for="pwd">Minutes en semaine</label><input id="pwd" type="number" min="0" step="15" value="${s.wd}" data-on="setnum" data-k="wd"></div><div style="flex:1"><label for="pwe">Minutes le week-end</label><input id="pwe" type="number" min="0" step="15" value="${s.we}" data-on="setnum" data-k="we"></div></div>
  <label for="prest">Jour de repos</label><select id="prest" data-on="setnum" data-k="rest">${[[-1,'Aucun'],[1,'Lundi'],[2,'Mardi'],[3,'Mercredi'],[4,'Jeudi'],[5,'Vendredi'],[6,'Samedi'],[0,'Dimanche']].map(([v,l])=>`<option value="${v}" ${s.rest==v?'selected':''}>${l}</option>`).join('')}</select>
  <p class="small mute">Sujets blancs : chaque samedi à partir du 1er février, en alternant les épreuves. Les 3 derniers jours : révision légère.</p></section></div>
  <section class="box" style="margin-top:20px"><h2>Calendrier jusqu'aux écrits</h2><div class="cal">${['lun.','mar.','mer.','jeu.','ven.','sam.','dim.'].map(x=>`<b class="small mute">${x}</b>`).join('')}${cells}</div></section>
- <section class="box" style="margin-top:20px"><h2>Importer mon planning existant</h2><p class="small mute">Une ligne par séance : date;matière;minutes. Matières : fr, ma, arts, sci, hg, lv. Exemple : 2027-01-12;fr;90. Les jours importés remplacent le planning automatique.</p><textarea id="impl" placeholder="2027-01-12;fr;90"></textarea><div class="row" style="margin-top:8px"><button class="p" data-act="impplan">Importer</button><button class="g" data-act="clrimp">Effacer les jours importés</button></div></section>`;
+ <details class="box" style="margin-top:20px"><summary>Importer mon planning existant</summary><p class="small mute">Une ligne par séance : date;matière;minutes. Matières : fr, ma, arts, sci, hg, lv. Exemple : 2027-01-12;fr;90. Les jours importés remplacent le planning automatique.</p><textarea id="impl" placeholder="2027-01-12;fr;90"></textarea><div class="row" style="margin-top:8px"><button class="p" data-act="impplan">Importer</button><button class="g" data-act="clrimp">Effacer les jours importés</button></div></details>`;
 };
 
 V.fiches=()=>{
@@ -218,7 +232,7 @@ V.cartes=()=>{
  const n=NOT[c.n];
  return `<div class="row" style="justify-content:space-between"><a href="#cartes" data-act="endcards">← Terminer</a><span class="mute">${sess.q.length} restante(s) · ${sess.n} revue(s)</span></div>
  <div class="card3" style="margin-top:14px"><span class="small mute">${esc(n?MODS[n.m]+' · '+n.t:'')}</span><div style="margin-top:10px">${esc(c.q)}</div>${sess.show?`<div class="v pre">${esc(c.a)}</div>`:''}</div>
- <div class="row" style="margin-top:16px">${sess.show?[[1,'À revoir'],[2,'Difficile'],[3,'Bien'],[4,'Facile']].map(([g,l])=>`<button style="flex:1" class="gr${g}" data-act="grade" data-g="${g}">${g}. ${l}</button>`).join(''):`<button class="p" style="flex:1" data-act="flip">Voir la réponse</button>`}</div>`;
+ ${sess.show?`<div class="grades">${[[1,'À revoir'],[2,'Difficile'],[3,'Bien'],[4,'Facile']].map(([g,l])=>`<button class="gr${g}" data-act="grade" data-g="${g}">${l}</button>`).join('')}</div>`:`<div class="row" style="margin-top:16px"><button class="p" style="flex:1" data-act="flip">Voir la réponse</button></div>`}`;
 };
 
 V.quiz=()=>{
@@ -252,8 +266,8 @@ V.sujet=(sid)=>{
   <section class="box"><h2>Éléments de corrigé</h2><div class="pre small">${esc(x.corrige)}</div></section></div>`}
  const el=dr.el+(dr.run?Date.now()-dr.st:0);const rest=Math.max(0,x.duree*60000-el);
  return `<div class="row" style="justify-content:space-between"><a href="#sujets">← Sujets blancs</a><span class="mute">${esc(x.titre)}</span></div>
- <div class="row" style="justify-content:center;gap:16px;margin:8px 0"><div class="timer" id="extm" style="font-size:56px;margin:0">${fmtT(rest)}</div>
- <button class="${dr.run?'g':'a'}" data-act="extoggle" data-id="${sid}">${dr.run?'Pause':dr.el?'Reprendre':'Démarrer le chrono'}</button><button class="p" data-act="exend" data-id="${sid}">Terminer et corriger</button></div>
+ <div class="row exbar" style="justify-content:center;gap:12px;margin:8px 0"><div class="timer sm" id="extm" style="font-size:56px;margin:0">${fmtT(rest)}</div>
+ <button class="s ${dr.run?'g':'a'}" data-act="extoggle" data-id="${sid}">${dr.run?'Pause':dr.el?'Reprendre':'Démarrer'}</button><button class="s p" data-act="exend" data-id="${sid}">Corriger</button></div>
  <div class="exam"><section class="box sujet"><div class="pre">${esc(x.texte)}</div></section>
  <section><label for="excp">Ma copie (enregistrée automatiquement ; vous pouvez aussi composer sur papier)</label><textarea id="excp" data-on="excp" data-id="${sid}">${esc(dr.cp)}</textarea></section></div>`;
 };
@@ -346,7 +360,7 @@ V.reglages=()=>{const s=set();return `<h1>Réglages</h1><div class="two"><sectio
  <section class="box"><h2>Rappels</h2><label for="rh">Heure du rappel quotidien</label><input id="rh" type="time" value="${esc(s.rappel)}" data-on="setstr" data-k="rappel">
  <p class="small mute">Dans l'appli : un bandeau s'affiche après cette heure s'il reste des cartes ou des séances. Sur téléphone : ajoutez un rappel quotidien à votre agenda (fichier .ics, compatible Android et iPhone), qui sonne même appli fermée.</p>
  <button class="g" data-act="ics">Ajouter le rappel à mon agenda</button>
- <h2 style="margin-top:24px">Installer l'appli</h2><p class="small mute">PC (Chrome ou Edge) : icône d'installation dans la barre d'adresse. Android (Chrome) : menu ⋮ puis « Installer l'application ». iPhone (Safari) : bouton Partager puis « Sur l'écran d'accueil ». Une fois ouverte une première fois, l'appli fonctionne sans réseau.</p>
+ <div style="margin-top:24px">${installBox(true)}</div>
  <h2 style="margin-top:24px">Cartes</h2><label for="np">Nouvelles cartes par jour</label><input id="np" type="number" min="0" max="100" value="${s.newPer}" data-on="setnum" data-k="newPer">
  <h2 style="margin-top:24px">Synchronisation PC et téléphone</h2><p class="small mute">État : <span class="syncst"></span>.</p>${syncBox()}
  <h2 style="margin-top:24px">Sauvegarde</h2><p class="small mute">Gardez aussi une sauvegarde en fichier, par exemple chaque semaine.</p>
@@ -355,9 +369,9 @@ V.reglages=()=>{const s=set();return `<h1>Réglages</h1><div class="two"><sectio
 function syncBox(){if(!fbAuth)return '<p class="small mute">La synchronisation n\'est pas encore configurée : vos données restent sur cet appareil.</p>';
  if(fbUser)return `<p class="small">Connecté : ${esc(fbUser.email||'')}</p><div class="row"><button class="g" data-act="sbpull">Synchroniser maintenant</button><button class="g" data-act="sbout">Se déconnecter</button></div>`;
  return `<label for="sbmail">Votre adresse e-mail</label><input id="sbmail" type="email" autocomplete="email"><button class="p" style="margin-top:8px" data-act="sbin">Recevoir le lien de connexion</button><p class="small mute">Ouvrez le lien reçu sur chaque appareil (PC et téléphone) : vos révisions se fusionnent automatiquement.</p>`}
-function profileForm(s){return `<label>Voie du concours</label><div class="row">${[['B5','Bac+5 (dernière session)'],['B3','Bac+3']].map(([v,l])=>`<label class="row" style="margin:0;color:var(--ink)"><input type="radio" name="voie" value="${v}" ${s.voie===v?'checked':''} style="width:20px;min-height:0"> ${l}</label>`).join('')}</div>
- <label for="popt">Bac+5 : épreuve d'application</label><select id="popt">${['arts','sci','hg'].map(m=>`<option value="${m}" ${s.opt===m?'selected':''}>${MODS[m]}</option>`).join('')}</select>
- <label>Bac+3 : 3 domaines de l'écrit 2</label><div class="row">${['arts','sci','hg','lv'].map(m=>`<label class="row" style="margin:0;color:var(--ink)"><input type="checkbox" name="dom" value="${m}" ${s.doms.includes(m)?'checked':''} style="width:20px;min-height:0"> ${MODS[m]}</label>`).join('')}</div>
+function profileForm(s){return `<label>Voie du concours</label><div class="row">${[['B5','Bac+5 (dernière session)'],['B3','Bac+3']].map(([v,l])=>`<label class="row" style="margin:0;color:var(--ink)"><input type="radio" name="voie" value="${v}" ${s.voie===v?'checked':''} style="width:20px;min-height:0" data-on="voiepick"> ${l}</label>`).join('')}</div>
+ <div id="pf5" ${s.voie==='B5'?'':'hidden'}><label for="popt">Épreuve d'application (bac+5)</label><select id="popt">${['arts','sci','hg'].map(m=>`<option value="${m}" ${s.opt===m?'selected':''}>${MODS[m]}</option>`).join('')}</select></div>
+ <div id="pf3" ${s.voie==='B3'?'':'hidden'}><label>3 domaines de l'écrit 2 (bac+3)</label><div class="row">${['arts','sci','hg','lv'].map(m=>`<label class="row" style="margin:0;color:var(--ink)"><input type="checkbox" name="dom" value="${m}" ${s.doms.includes(m)?'checked':''} style="width:20px;min-height:0"> ${MODS[m]}</label>`).join('')}</div></div>
  <div class="row"><div style="flex:1"><label for="owd">Minutes de révision en semaine</label><input id="owd" type="number" min="0" step="15" value="${s.wd}"></div><div style="flex:1"><label for="owe">Le week-end</label><input id="owe" type="number" min="0" step="15" value="${s.we}"></div></div>`}
 function readProfile(){const s=set();const v=document.querySelector('input[name=voie]:checked');const d=[...document.querySelectorAll('input[name=dom]:checked')].map(x=>x.value);
  if(v)s.voie=v.value;s.opt=$('#popt').value;if(d.length!==3&&s.voie==='B3'){toast('Choisissez exactement 3 domaines');return null}if(d.length===3)s.doms=d;
@@ -434,10 +448,13 @@ const ACT={
  cfmail:()=>{const m=$('#cfm').value.trim();if(!m)return;$('#dlg').close();finishLink(m)},
  sbout:async()=>{await fbAuth.signOut();render()},
  sbpull:async()=>{await pull();toast(syncState==='ok'?'Synchronisé':'Synchronisation impossible pour l\'instant');render()},
+ install:async()=>{if(!instEvt)return;instEvt.prompt();try{await instEvt.userChoice}catch(e){}instEvt=null;render()},
+ noinst:()=>{try{localStorage.setItem('crpe27-noinst','1')}catch(e){}render()},
  copyout:async()=>{try{await navigator.clipboard.writeText($('#exta').value);toast('Copié')}catch(e){$('#exta').select();toast('Sélectionné : copiez avec Ctrl+C')}},
 };
 async function offerFile(name,text,type){try{const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Fichier téléchargé')}catch(e){const o=$('#exout');if(o)o.innerHTML=`<textarea id="exta" readonly>${esc(text)}</textarea><button class="g" data-act="copyout">Copier</button>`}}
 const ON={
+ voiepick:(d,el)=>{const a=$('#pf5'),b=$('#pf3');if(a)a.hidden=el.value!=='B5';if(b)b.hidden=el.value!=='B3'},
  blk:(d,el)=>{const t=today(),b=(genPlan()[t]||[])[+d.i];if(!b)return;const id='pb-'+t+'-'+d.i;if(el.checked)save('sessions',id,{d:t,m:b.k==='rev'?'rev':blockMod(b),min:b.min,src:'plan'});else del('sessions',id);render()},
  setnum:(d,el)=>{const s=set();s[d.k]=+el.value;saveSet(s);if(d.k!=='newPer'){del('plan','day-'+today())}if(route()==='planning')render()},
  setstr:(d,el)=>{const s=set();s[d.k]=el.value;saveSet(s)},
@@ -455,7 +472,7 @@ let deb={};
 document.addEventListener('input',e=>{const el=e.target;if(!el.dataset||!el.dataset.on)return;const k=el.dataset.on,dk=k+(el.id||'');if(k==='sim'){const s=Object.assign({},get('settings','sim')||{});s[el.dataset.k]=el.value;save('settings','sim',s);return}if(['note','excp','ff'].includes(k)){clearTimeout(deb[dk]);deb[dk]=setTimeout(()=>ON[k](el.dataset,el),k==='ff'?250:500)}});
 document.addEventListener('change',e=>{const el=e.target;if(!el.dataset||!el.dataset.on)return;const k=el.dataset.on;if(['note','excp','ff'].includes(k)){clearTimeout(deb[k+(el.id||'')]);ON[k](el.dataset,el);return}if(ON[k])ON[k](el.dataset,el)});
 document.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if(route()==='cartes'&&view.cs&&!view.cs.done){if(e.code==='Space'&&!view.cs.show){e.preventDefault();ACT.flip()}else if(view.cs.show&&/^[1-4]$/.test(e.key))ACT.grade({g:e.key})}});
-window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{$('#toast').style.display='none';render();window.scrollTo(0,0)});
 setInterval(pTick,1000);
 render();initSync();
 }
